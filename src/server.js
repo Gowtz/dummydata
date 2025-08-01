@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const https = require('https');
+const http = require('http');
 
 // Import routes
 const blogRoutes = require('./routes/blogRoutes');
@@ -13,6 +15,52 @@ const PORT = process.env.PORT || 3000;
 
 // Track server start time for uptime calculation
 const serverStartTime = new Date();
+
+// Keep-alive configuration
+const KEEP_ALIVE_INTERVAL = 14 * 60 * 1000; // 14 minutes
+const SERVER_URL = process.env.SERVER_URL || `http://localhost:${PORT}`;
+
+// Built-in keep-alive function
+function keepAlive() {
+  if (process.env.NODE_ENV === 'production' && SERVER_URL !== `http://localhost:${PORT}`) {
+    const url = new URL(SERVER_URL + '/ping');
+    const client = url.protocol === 'https:' ? https : http;
+    
+    const req = client.request(url, {
+      method: 'GET',
+      timeout: 10000
+    }, (res) => {
+      const timestamp = new Date().toISOString();
+      if (res.statusCode === 200) {
+        console.log(`✅ [${timestamp}] Keep-alive ping successful`);
+      } else {
+        console.log(`⚠️  [${timestamp}] Keep-alive ping status: ${res.statusCode}`);
+      }
+    });
+
+    req.on('error', (err) => {
+      const timestamp = new Date().toISOString();
+      console.log(`❌ [${timestamp}] Keep-alive ping error: ${err.message}`);
+    });
+
+    req.on('timeout', () => {
+      const timestamp = new Date().toISOString();
+      console.log(`⏰ [${timestamp}] Keep-alive ping timeout`);
+      req.destroy();
+    });
+
+    req.end();
+  }
+}
+
+// Start keep-alive if in production
+if (process.env.NODE_ENV === 'production') {
+  console.log(`🌅 Keep-alive enabled - pinging every ${KEEP_ALIVE_INTERVAL / 1000 / 60} minutes`);
+  setInterval(keepAlive, KEEP_ALIVE_INTERVAL);
+  
+  // Initial ping after 1 minute
+  setTimeout(keepAlive, 60000);
+}
 
 // Middleware
 app.use(cors());
